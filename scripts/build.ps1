@@ -40,7 +40,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Authenticode signature verification failed.' }
     }
 
-    $docs = @('README.md','SECURITY.md','THREAT_MODEL.md','PRIVACY.md','ARCHITECTURE.md','AUDIT_REPORT.md','NETWORK_AUDIT.md','CHANGELOG.md','CONTRIBUTING.md','SETUP.md')
+    $docs = @('LICENSE','README.md','SECURITY.md','THREAT_MODEL.md','PRIVACY.md','ARCHITECTURE.md','AUDIT_REPORT.md','NETWORK_AUDIT.md','CHANGELOG.md','CONTRIBUTING.md','SETUP.md')
     foreach ($doc in $docs) { Copy-Item -LiteralPath (Join-Path $root $doc) -Destination $stage }
     $goRoot = (& $Go env GOROOT).Trim()
     Copy-Item -Force -LiteralPath (Join-Path $goRoot 'LICENSE') -Destination (Join-Path $stage 'LICENSE-Go.txt')
@@ -74,7 +74,7 @@ try {
         bomFormat = 'CycloneDX'
         specVersion = '1.5'
         version = 1
-        metadata = @{ component = @{ type = 'application'; name = 'MicroKVM'; version = $Version; 'bom-ref' = $appRef } }
+        metadata = @{ component = @{ type = 'application'; name = 'MicroKVM'; version = $Version; 'bom-ref' = $appRef; licenses = @(@{ license = @{ id = 'MIT' } }) } }
         components = $components
         dependencies = @(
             @{ ref = $appRef; dependsOn = @($components | ForEach-Object { $_['bom-ref'] }) }

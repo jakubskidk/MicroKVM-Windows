@@ -77,4 +77,6 @@ MicroKVM is free to use. If it helps you, you can support its development with a
 
 ## Source and build
 
-See [Contributing](CONTRIBUTING.md) for the pinned Go build and signing procedure. The project license is pending the maintainer’s choice. The release includes separate third-party notices. [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md)
+MicroKVM source code is available under the [MIT License](LICENSE). The Windows ZIP includes the project license and the separate notices for its Go dependencies and the Kenney CC0 icons.
+
+See [Contributing](CONTRIBUTING.md) for the pinned Go build and signing procedure. [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md)

@@ -30,9 +30,9 @@ Use physical test devices for DDC/CI, lost connectivity, lock and sleep, monitor
 1. Build the Windows x64 ZIP from the commit you plan to tag. Check the ZIP and retest pairing, F12 in both directions, emergency disconnect and reconnecting after sleep on two PCs.
 2. On GitHub, open **Releases → Draft a new release**. Create a version tag such as `v0.2.0-beta.9` pointing to that commit and select **Set as a pre-release**.
 3. Attach the Windows x64 ZIP and the matching `MicroKVM-<version>-Windows-x64-SHA256SUMS.txt` file from `dist`. Include a short list of changes and state whether the executable is signed. GitHub adds source-code archives automatically.
-4. Preview the draft and verify that the file names, checksums and version tag agree. Publish to testers with access to the private repository.
+4. Preview the draft and verify that the file names, checksums and version tag agree. Publish the release when it is ready for testing.
 
-Choose a project license before opening the repository for public reuse. Keep the ZIP and its checksum together for each version. If you apply for SignPath Foundation signing, review its license, release and build requirements. [GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) · [SignPath requirements](https://signpath.org/terms)
+Keep the ZIP and its checksum together for each version. The ZIP includes the project’s MIT license and the notices for its dependencies. If you apply for SignPath Foundation signing, review its license, release and build requirements. [GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) · [SignPath requirements](https://signpath.org/terms)
 
 ## Update the Ko-fi link
 
