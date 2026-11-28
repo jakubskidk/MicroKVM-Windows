@@ -1,0 +1,35 @@
+name: Windows build and tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5 # v6.2.0
+        with:
+          go-version: '1.26.11'
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -count=1 -v ./...
+      - run: go test -run '^$' -fuzz '^FuzzReadPacket$' -fuzztime 20s -parallel 2
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      - run: go run github.com/zricethezav/gitleaks/v8@v8.28.0 git --redact --no-banner
+      - run: ./scripts/build.ps1
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: MicroKVM-Windows-x64-beta
+          path: |
+            dist/*.zip
+            dist/*-SHA256SUMS.txt
+          if-no-files-found: error

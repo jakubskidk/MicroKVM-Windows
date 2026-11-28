@@ -1,0 +1,19 @@
+
+###############################################################################
+
+	Game icon pack by Kenney Vleugels (www.kenney.nl)
+
+			------------------------------
+
+			        License (CC0)
+	       http://creativecommons.org/publicdomain/zero/1.0/
+
+	You may use these graphics in personal and commercial projects.
+	Credit (Kenney or www.kenney.nl) would be nice but is not mandatory.
+
+###############################################################################
+
+Source: https://kenney.nl/assets/game-icons
+Author's upload: https://opengameart.org/content/game-icons
+Source ZIP SHA-256: 7a86d8d58e0b851e22004b3c70bf90b003632bbf9ac633424daa3bb17d9e7e4e
+Embedded artwork: selected files from PNG/White/2x. MicroKVM scales and tints the glyphs for Windows.
