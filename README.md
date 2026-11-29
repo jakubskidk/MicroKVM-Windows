@@ -73,7 +73,9 @@ MicroKVM is provided “as is” for testing, without warranties to the extent p
 
 ## Coffee support
 
-MicroKVM is free to use. If it helps you, you can support its development with a voluntary contribution. [Buy me a coffee on Ko-fi](https://ko-fi.com/jakubskidk/tip)
+I make small Windows tools for things that bug me at my desk. MicroKVM started because I wanted one key to switch between my PC and laptop. If it helps you too, you can support its development on Ko-fi.
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/D8F42BFRV0)
 
 ## Source and build
 
