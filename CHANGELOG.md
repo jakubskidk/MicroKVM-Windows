@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0-beta.10
+
+- The Receiver resumes listening after wake or unlock. Optional startup launches the Receiver in the tray after Windows sign-in.
+- Optional quick reconnect reuses the saved device pairing for up to 12 hours after a successful Authenticator code.
+- Hold F12 for a monitor input picker. A third input can be configured for viewing without forwarding keyboard or mouse to a third device.
+- Brief on-screen indicators show a switch between Controller and Receiver.
+
 ## 0.2.0-beta.9
 
 - Show two reconnection steps after sleep. When Windows reports a user wake, the Receiver's visible widget opens the reconnect screen.

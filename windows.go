@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -331,6 +332,16 @@ func desktopReady() bool {
 	return ok != 0 && syscall.UTF16ToString(name[:]) == "Default"
 }
 
+func requestMonitorInput(s *session, request uint32) {
+	if s == nil || s != current.Load() || !interactive.Load() || s.revoked.Load() {
+		return
+	}
+	select {
+	case s.inputChoice <- request:
+	default:
+	}
+}
+
 func installHooks(emergency func()) (func(), error) {
 	setHook := user32.NewProc("SetWindowsHookExW")
 	next := user32.NewProc("CallNextHookEx")
@@ -341,6 +352,8 @@ func installHooks(emergency func()) (func(), error) {
 	forwarded := map[uint32]bool{}
 	sentMouse := map[uint32]bool{}
 	var f12Down bool
+	var f12Timer *time.Timer
+	var f12Session *session
 	kb := syscall.NewCallback(func(code, w uintptr, k *keyboardHook) uintptr {
 		l := uintptr(unsafe.Pointer(k))
 		if int32(code) < 0 {
@@ -353,6 +366,11 @@ func installHooks(emergency func()) (func(), error) {
 		if k.VK == 0x7b {
 			if up && f12Down {
 				f12Down = false
+				if f12Timer != nil && f12Timer.Stop() {
+					requestMonitorInput(f12Session, switchInput)
+				}
+				f12Timer = nil
+				f12Session = nil
 				return 1
 			}
 			if f12Down {
@@ -368,15 +386,14 @@ func installHooks(emergency func()) (func(), error) {
 				emergency()
 				return 1
 			}
-			if current.Load() == nil || !interactive.Load() {
+			s := current.Load()
+			if s == nil || !interactive.Load() {
 				return pass(code, w, l)
 			}
 			f12Down = true
 			if remote.Load() || (len(held) == 0 && len(heldMouse) == 0) {
-				select {
-				case toggle <- struct{}{}:
-				default:
-				}
+				f12Session = s
+				f12Timer = time.AfterFunc(450*time.Millisecond, func() { requestMonitorInput(s, chooseInput) })
 			} else {
 				select {
 				case notice <- "Release other keys and buttons, then press F12.":

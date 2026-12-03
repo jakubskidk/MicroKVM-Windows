@@ -131,7 +131,7 @@ func TestNativeWindowLayouts(t *testing.T) {
 	check("05-connect", 5)
 	w.statusText = "Authenticated. Controller active. Press F12 to switch."
 	check("06-ready", 6)
-	if !strings.Contains(readText(w.guide), "press F12 to switch to the Receiver") {
+	if !strings.Contains(readText(w.guide), "Hold F12 to choose an input") {
 		t.Fatal("Controller should explain how to switch after connecting")
 	}
 	w.config.Receiver = true
@@ -224,15 +224,26 @@ func TestNativeWindowLayouts(t *testing.T) {
 	defer interactive.Store(wasInteractive)
 	invoke(user32, "SendMessageW", w.hwnd, 0x218, 4, 0)
 	check("reconnect-controller", 5)
-	if readText(w.title) != "5. Reconnect" || !strings.Contains(readText(w.status), "On the Receiver, select Start listening") ||
-		!strings.Contains(readText(w.guide), "new Authenticator code") {
+	if readText(w.title) != "5. Reconnect" || !strings.Contains(readText(w.status), "Wake and unlock the Receiver") ||
+		!strings.Contains(readText(w.guide), "Click Connect") {
 		t.Fatal("Controller should show both reconnection steps after sleep")
 	}
 	w.config.Receiver = true
 	check("reconnect-receiver", 5)
-	if readText(w.statusLead) != "Disconnected after sleep" || !strings.Contains(readText(w.status), "On this Receiver") ||
-		!strings.Contains(readText(w.guide), "on the Controller") {
+	if readText(w.statusLead) != "Disconnected after sleep" || !strings.Contains(readText(w.status), "Unlock Windows") ||
+		!strings.Contains(readText(w.guide), "Listening resumes") {
 		t.Fatal("Receiver should show what to do on each PC after sleep")
+	}
+}
+
+func TestThirdMonitorInputCode(t *testing.T) {
+	config := configuration{ControllerInput: 15, ReceiverInput: 17}
+	for _, test := range []struct{ value, want uint32 }{
+		{0, 0}, {15, 0}, {17, 0}, {256, 0}, {18, 18}, {255, 255},
+	} {
+		if got := validThirdInput(config, test.value); got != test.want {
+			t.Errorf("third input %d = %d, want %d", test.value, got, test.want)
+		}
 	}
 }
 

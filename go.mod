@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/bytemare/opaque v0.18.0
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
+	golang.org/x/sys v0.50.0
 )
 
 require (
@@ -17,5 +18,4 @@ require (
 	github.com/bytemare/secp256k1 v0.3.0 // indirect
 	github.com/gtank/ristretto255 v0.2.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
 )

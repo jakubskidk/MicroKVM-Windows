@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.-]+)?$')]
-    [string] $Version = '0.2.0-beta.9',
+    [string] $Version = '0.2.0-beta.10',
     [string] $Go = 'go',
     [string] $Output = 'dist',
     [string] $SignTool,

@@ -16,11 +16,13 @@ import (
 	"io"
 	"math/big"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 )
 
 const wireProtocol = "microkvm-v2"
+const reconnectProtocol = "microkvm-v2-reconnect"
 const sessionLifetime = 12 * time.Hour
 const totpSecretSize = 20
 
@@ -49,13 +51,14 @@ func pinnedTLS(der []byte, key crypto.Signer, peer certPin, receiver bool) *tls.
 	return deviceTLS(der, key, wireProtocol, &peer, receiver)
 }
 
-func deviceTLS(der []byte, key crypto.Signer, protocol string, peer *certPin, receiver bool) *tls.Config {
+func deviceTLS(der []byte, key crypto.Signer, protocol string, peer *certPin, receiver bool, additional ...string) *tls.Config {
+	protocols := append([]string{protocol}, additional...)
 	cfg := &tls.Config{
 		MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13,
-		NextProtos: []string{protocol}, SessionTicketsDisabled: true,
+		NextProtos: protocols, SessionTicketsDisabled: true,
 		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 		VerifyConnection: func(cs tls.ConnectionState) error {
-			if cs.NegotiatedProtocol != protocol || len(cs.PeerCertificates) != 1 || cs.DidResume {
+			if !slices.Contains(protocols, cs.NegotiatedProtocol) || len(cs.PeerCertificates) != 1 || cs.DidResume {
 				return errors.New("Unsupported or unauthenticated connection")
 			}
 			cert := cs.PeerCertificates[0]
@@ -162,6 +165,21 @@ func (g *otpGate) authorize(code string, now time.Time) otpResult {
 	g.failures = min(g.failures+1, 5)
 	g.next = now.Add(time.Duration(1<<g.failures) * time.Second)
 	return otpRejected
+}
+
+// Reconnect is allowed only after a recent OTP and a fresh, pinned mutual TLS
+// handshake. The original OTP remains the fixed end of the trust window.
+func (g *otpGate) reconnectDeadline(now time.Time) time.Time {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.secret) != totpSecretSize || g.last <= 0 || g.last > now.Unix()/30 {
+		return time.Time{}
+	}
+	expires := time.Unix(g.last*30, 0).Add(sessionLifetime)
+	if !now.Before(expires) {
+		return time.Time{}
+	}
+	return expires
 }
 
 func serverAuthorize(rw io.ReadWriter, gate *otpGate) otpResult {

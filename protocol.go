@@ -74,16 +74,17 @@ func sameLAN(local, remote net.IP) bool {
 }
 
 type session struct {
-	c        net.Conn
-	raw      net.Conn
-	queue    chan packet
-	done     chan struct{}
-	once     sync.Once
-	active   atomic.Bool
-	revoked  atomic.Bool
-	inputMu  sync.Mutex
-	ack      chan packet
-	expected atomic.Uint32
+	inputChoice chan uint32
+	c           net.Conn
+	raw         net.Conn
+	queue       chan packet
+	done        chan struct{}
+	once        sync.Once
+	active      atomic.Bool
+	revoked     atomic.Bool
+	inputMu     sync.Mutex
+	ack         chan packet
+	expected    atomic.Uint32
 }
 
 func newSession(c net.Conn, raws ...net.Conn) *session {
@@ -91,7 +92,7 @@ func newSession(c net.Conn, raws ...net.Conn) *session {
 	if len(raws) > 0 {
 		raw = raws[0]
 	}
-	return &session{c: c, raw: raw, queue: make(chan packet, 1024), done: make(chan struct{}), ack: make(chan packet, 8)}
+	return &session{c: c, raw: raw, inputChoice: make(chan uint32, 1), queue: make(chan packet, 1024), done: make(chan struct{}), ack: make(chan packet, 8)}
 }
 func (s *session) revoke() {
 	s.inputMu.Lock()

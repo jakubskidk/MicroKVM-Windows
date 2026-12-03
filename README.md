@@ -53,7 +53,9 @@ Press **F12** on the Controller to switch the display and input together. Press 
 
 [Follow all six steps with screenshots.](SETUP.md)
 
-If the Receiver goes to sleep, wake and unlock it. Select **Start listening** there if it is shown. On the Controller, enter a fresh Authenticator code and select **Connect**. [See both reconnection screens](SETUP.md#reconnect-after-sleep)
+If the Receiver goes to sleep, wake and unlock it. Its listener restarts automatically if it was listening. On the Controller select **Connect**. Enable **Allow Connect without a new code for 12 hours** in the Receiver menu to reconnect with the saved pair until the current Authenticator window expires. [Reconnect and startup instructions](SETUP.md#reconnect-after-sleep)
+
+Hold **F12** for the monitor input picker. The optional third input is for viewing another source on the same display. MicroKVM switches keyboard and mouse between its two paired computers.
 
 ## Widget and tray
 
@@ -63,7 +65,7 @@ Select **Widget** to keep a compact status window above other windows. Select **
 
 ## Security and release status
 
-MicroKVM runs as a portable app under a standard Windows user account. Certificate pinning and TLS 1.3 authenticate the paired devices. A fresh Authenticator code starts each new session. An authorized Controller can perform actions available to the Receiver’s signed-in user.
+MicroKVM runs as a portable app under a standard Windows user account. Certificate pinning and TLS 1.3 authenticate the paired devices. A fresh Authenticator code is required by default. Optional quick reconnect still verifies both certificates in a fresh TLS connection and expires 12 hours after the last accepted code. An authorized Controller can perform actions available to the Receiver’s signed-in user.
 
 The current Windows x64 beta is unsigned. Windows may show a SmartScreen warning. See the [audit](AUDIT_REPORT.md), [network review](NETWORK_AUDIT.md), [threat model](THREAT_MODEL.md) and [security policy](SECURITY.md) for coverage and remaining checks.
 

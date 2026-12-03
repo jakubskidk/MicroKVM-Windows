@@ -75,13 +75,18 @@ The main window shows a text status. The widget uses an icon and color. A green 
 
 ## Reconnect after sleep
 
-1. Wake and unlock the **Receiver**. In MicroKVM, select **Start listening** if it is shown. Use the house icon to open the main window if the widget stays on screen.
+1. Wake and unlock the **Receiver**. If it was listening before sleep, it resumes listening automatically. If Windows has not restored the selected LAN, use **Start listening** once the network is ready.
+2. On the **Controller**, select **Connect**. Enter a fresh Authenticator code if requested. Your saved pairing remains in place. Press **F12** to switch control after connecting.
 
-   ![Receiver after sleep with the Start listening button and a reminder to enter a new code on the Controller](docs/screenshots/reconnect-receiver.png)
+On the Receiver, enable **Menu → Start Receiver at Windows sign-in** to start MicroKVM in the tray when that account signs in. After a full sign-out, the Receiver starts listening when you sign back in. The lock and sign-in screens cannot be controlled.
 
-2. On the **Controller**, enter a fresh code from your Authenticator and select **Connect**. When **Connected** appears, press **F12** to switch.
+On a trusted pair, enable **Menu → Allow Connect without a new code for 12 hours** on the Receiver. Leave the code field blank when reconnecting. The window starts with the most recent accepted Authenticator code and does not extend when you reconnect.
 
-   ![Controller after sleep with the Authenticator code field and Connect button](docs/screenshots/reconnect-controller.png)
+## Choose a monitor input
+
+Tap **F12** to switch between the two paired computers. Hold **F12** to open the input picker. If the Receiver or input 3 is showing, the picker first returns the display to the Controller so you can see the choices. A brief indicator appears on the Controller or Receiver when you switch.
+
+To add input 3, disconnect and open **Menu → Configure third monitor input** on the Controller. Enter a distinct decimal DDC/CI code. The third input changes only the picture. Tap **F12** to return, or use the monitor buttons if DDC/CI cannot reach the monitor from either paired computer.
 
 ## Find the monitor input codes
 

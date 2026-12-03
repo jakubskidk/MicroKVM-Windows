@@ -87,6 +87,10 @@ func TestPrivateAddresses(t *testing.T) {
 }
 
 func TestMutualTLS(t *testing.T) {
+	newPin := func(der []byte) *certPin {
+		pin := pinOf(der)
+		return &pin
+	}
 	makeKey := func(receiver bool) (*ecdsa.PrivateKey, []byte) {
 		t.Helper()
 		k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -115,6 +119,15 @@ func TestMutualTLS(t *testing.T) {
 		{"unpaired server", func(_, cfg *tls.Config) {
 			cfg.VerifyConnection = pinnedTLS(cc, client, pinOf(oc), false).VerifyConnection
 		}, false},
+		{"reconnect disabled", func(_, cfg *tls.Config) { cfg.NextProtos = []string{reconnectProtocol} }, false},
+		{"reconnect enabled", func(r, cfg *tls.Config) {
+			*r = *deviceTLS(sc, server, wireProtocol, newPin(cc), true, reconnectProtocol)
+			*cfg = *deviceTLS(cc, client, reconnectProtocol, newPin(sc), false)
+		}, true},
+		{"reconnect with wrong device", func(r, cfg *tls.Config) {
+			*r = *deviceTLS(sc, server, wireProtocol, newPin(cc), true, reconnectProtocol)
+			*cfg = *deviceTLS(oc, other, reconnectProtocol, newPin(sc), false)
+		}, false},
 		{"wrong protocol", func(_, cfg *tls.Config) { cfg.NextProtos = []string{"microkvm-v1"} }, false},
 		{"old TLS", func(_, cfg *tls.Config) { cfg.MinVersion, cfg.MaxVersion = tls.VersionTLS12, tls.VersionTLS12 }, false},
 	} {
@@ -134,6 +147,32 @@ func TestMutualTLS(t *testing.T) {
 				t.Errorf("TLS results: client %v, server %v", clientErr, serverErr)
 			}
 		})
+	}
+}
+
+func TestReconnectDeadline(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	gate := otpGate{secret: []byte("12345678901234567890"), commit: func(int64) error { return nil }}
+	if expiry := gate.reconnectDeadline(now); !expiry.IsZero() {
+		t.Fatalf("reconnect before first OTP: %v", expiry)
+	}
+	if result := gate.authorize(otp(gate.secret, now.Unix()/30), now); result != otpAccepted {
+		t.Fatalf("OTP result %d", result)
+	}
+	want := now.Add(sessionLifetime)
+	for _, moment := range []time.Time{now, now.Add(time.Hour), want.Add(-time.Second)} {
+		if expiry := gate.reconnectDeadline(moment); !expiry.Equal(want) {
+			t.Fatalf("reconnect at %v expires at %v, want %v", moment, expiry, want)
+		}
+	}
+	for _, moment := range []time.Time{want, now.Add(-time.Minute)} {
+		if expiry := gate.reconnectDeadline(moment); !expiry.IsZero() {
+			t.Fatalf("unexpected reconnect at %v", moment)
+		}
+	}
+	gate.revoke()
+	if expiry := gate.reconnectDeadline(now); !expiry.IsZero() {
+		t.Fatal("revoked pairing may reconnect")
 	}
 }
 

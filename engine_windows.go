@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -13,7 +14,6 @@ import (
 
 var current atomic.Pointer[session]
 var remote atomic.Bool
-var toggle = make(chan struct{}, 1)
 var notice = make(chan string, 8)
 var interactive atomic.Bool
 
@@ -72,7 +72,7 @@ func (e *engine) start(c configuration, code string) error {
 	if err := c.checkRoute(); err != nil {
 		return err
 	}
-	if !c.Receiver && !validCode(code) {
+	if !c.Receiver && code != "" && !validCode(code) {
 		return errors.New("Enter the six-digit Authenticator code")
 	}
 	e.mu.Lock()
@@ -116,6 +116,12 @@ func (e *engine) run(ctx context.Context, c configuration, code string, gate *ot
 	}
 	defer closeSigner()
 	cfg := pinnedTLS(c.Cert, signer, c.PeerPin, c.Receiver)
+	if c.Receiver && reconnectEnabled() {
+		cfg = deviceTLS(c.Cert, signer, wireProtocol, &c.PeerPin, true, reconnectProtocol)
+	}
+	if !c.Receiver && code == "" {
+		cfg = deviceTLS(c.Cert, signer, reconnectProtocol, &c.PeerPin, false)
+	}
 	if !c.Receiver {
 		e.notify("Awaiting authentication…")
 		dialCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -138,7 +144,7 @@ func (e *engine) run(ctx context.Context, c configuration, code string, gate *ot
 	defer stop()
 	routeCheck := time.NewTicker(2 * time.Second)
 	defer routeCheck.Stop()
-	e.notify("Awaiting an Authenticator code from the Controller.")
+	e.notify("Awaiting the paired Controller.")
 	for ctx.Err() == nil {
 		if c.checkRoute() != nil {
 			e.notify("Blocked. The selected LAN route changed.")
@@ -197,12 +203,34 @@ func (e *engine) connection(ctx context.Context, c configuration, cfg *tls.Confi
 	}
 	if conn.HandshakeContext(ctx) != nil {
 		if !c.Receiver {
-			e.notify("Blocked. Device identity could not be verified.")
+			if code == "" {
+				e.notify("Blocked. Quick reconnect unavailable. Enter a fresh Authenticator code and try again.")
+			} else {
+				e.notify("Blocked. Device identity could not be verified.")
+			}
 		}
 		return
 	}
 	var auth otpResult
-	if c.Receiver {
+	expires := time.Now().Add(sessionLifetime)
+	if conn.ConnectionState().NegotiatedProtocol == reconnectProtocol {
+		if c.Receiver {
+			expires = gate.reconnectDeadline(time.Now())
+			if !expires.IsZero() {
+				auth = otpAccepted
+			}
+			if _, err := conn.Write([]byte{byte(auth)}); err != nil {
+				return
+			}
+		} else {
+			var status [1]byte
+			if _, err := io.ReadFull(conn, status[:]); err != nil || otpResult(status[0]) != otpAccepted {
+				e.notify("Blocked. Quick reconnect unavailable. Enter a fresh Authenticator code and try again.")
+				return
+			}
+			auth = otpAccepted
+		}
+	} else if c.Receiver {
 		auth = serverAuthorize(conn, gate)
 	} else {
 		auth = clientAuthorize(conn, code)
@@ -231,17 +259,16 @@ func (e *engine) connection(ctx context.Context, c configuration, cfg *tls.Confi
 	}
 	defer current.CompareAndSwap(s, nil)
 	defer s.close()
-	expires := time.Now().Add(sessionLifetime)
 	go s.writeLoop()
 	go watchSession(ctx, c, s, expires)
 	if c.Receiver {
 		e.receive(c, s, expires)
 		if ctx.Err() == nil {
-			e.notify("Awaiting a fresh Authenticator code from the Controller.")
+			e.notify("Awaiting the paired Controller.")
 		}
 	} else {
 		e.control(ctx, c, s)
-		e.notify("Disconnected. On the Receiver, select Start listening if needed.\r\nIf the picture stays there, switch the monitor input.")
+		e.notify("Disconnected. Click Connect to retry. If the picture stays on the Receiver, use the monitor menu.")
 	}
 }
 
@@ -301,6 +328,7 @@ func (e *engine) receive(c configuration, s *session, expires time.Time) {
 			c.ControllerInput, c.ReceiverInput = uint32(p.A), uint32(p.B)
 			s.active.Store(true)
 			e.notify("Remote control ACTIVE. Press Ctrl+Alt+F12 to disconnect.")
+			postInputToast(inputReceiver)
 			return s.send(packet{Kind: armed, A: 1})
 		case restore:
 			if !s.active.Load() {
@@ -338,10 +366,12 @@ func (e *engine) control(ctx context.Context, c configuration, s *session) {
 			}
 		}
 	}()
-	select {
-	case <-toggle:
-	default:
-	}
+	var thirdActive uint32
+	defer func() {
+		if thirdActive != 0 && monitorInput(c.ControllerInput, true, c.ControllerInput, c.ReceiverInput, thirdActive) != nil {
+			e.notify("Disconnected. Use the monitor menu to select the Controller input.")
+		}
+	}()
 	e.notify("Authenticated. Controller active. Press F12 to switch.")
 	for {
 		select {
@@ -351,12 +381,56 @@ func (e *engine) control(ctx context.Context, c configuration, s *session) {
 			return
 		case message := <-notice:
 			e.notify(message)
-		case <-toggle:
-			if ctx.Err() != nil || !interactive.Load() || !desktopReady() {
+		case choice := <-s.inputChoice:
+			if ctx.Err() != nil || !interactive.Load() || !desktopReady() || s.revoked.Load() {
 				return
 			}
-			if switched := e.switchControl(ctx, c, s); !switched {
-				return
+			selected := inputController
+			if remote.Load() {
+				selected = inputReceiver
+			} else if thirdActive != 0 {
+				selected = inputThird
+			}
+			if choice == switchInput {
+				choice = inputController
+				if selected == inputController {
+					choice = inputReceiver
+				}
+			}
+			if selected == inputReceiver && choice != inputReceiver {
+				if !e.switchControl(ctx, c, s) {
+					return
+				}
+			}
+			if thirdActive != 0 && choice != inputThird {
+				if err := monitorInput(c.ControllerInput, true, c.ControllerInput, c.ReceiverInput, thirdActive); err != nil {
+					e.notify("Blocked. Select the Controller input using the monitor menu, then press F12.")
+					continue
+				}
+				thirdActive = 0
+				e.notify("Authenticated. Controller active.")
+				postInputToast(inputController)
+			}
+			switch choice {
+			case chooseInput:
+				postInputMessage(wmInputPicker, selected)
+			case inputReceiver:
+				if selected != inputReceiver && !e.switchControl(ctx, c, s) {
+					return
+				}
+			case inputThird:
+				third := thirdInput(c)
+				if third == 0 || thirdActive != 0 {
+					continue
+				}
+				postInputToast(inputThird)
+				if err := monitorInput(third, true, c.ControllerInput, c.ReceiverInput); err != nil {
+					e.notify("Authenticated. Controller active. Third input could not be selected.")
+					postInputToast(inputSwitchFailed)
+					continue
+				}
+				thirdActive = third
+				e.notify("Authenticated. Third input selected. Press F12 to return.")
 			}
 		}
 	}
@@ -370,6 +444,7 @@ func (e *engine) switchControl(ctx context.Context, c configuration, s *session)
 		}
 		s.active.Store(false)
 		e.notify("Authenticated. Controller active.")
+		postInputToast(inputController)
 		return true
 	}
 	if s.request(packet{Kind: arm, A: int32(c.ControllerInput), B: int32(c.ReceiverInput)}, armed, 2*time.Second) != nil {

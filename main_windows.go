@@ -14,22 +14,27 @@ import (
 )
 
 const (
-	wmCommand     = 0x111
-	wmStatus      = 0x8001
-	wmTray        = 0x8002
-	wmPairing     = 0x8003
-	idProceed     = 100
-	idDisconnect  = 101
-	idRevoke      = 102
-	idExit        = 103
-	idWidget      = 104
-	idCode        = 105
-	idReset       = 106
-	idBack        = 107
-	idOpenMain    = 110
-	idHideTray    = 111
-	idMenu        = 112
-	idMonitorHelp = 113
+	wmCommand        = 0x111
+	wmStatus         = 0x8001
+	wmTray           = 0x8002
+	wmPairing        = 0x8003
+	idProceed        = 100
+	idDisconnect     = 101
+	idRevoke         = 102
+	idExit           = 103
+	idWidget         = 104
+	idCode           = 105
+	idReset          = 106
+	idBack           = 107
+	idOpenMain       = 110
+	idHideTray       = 111
+	idMenu           = 112
+	idMonitorHelp    = 113
+	idAutostart      = 114
+	idReconnect      = 115
+	idConfigureInput = 116
+	wmInputPicker    = 0x8008
+	wmInputToast     = 0x8009
 )
 
 var gdi = systemDLL("gdi32.dll")
@@ -88,6 +93,11 @@ type window struct {
 	trayVersion                          bool
 	setupConnect                         bool
 	reconnectAfterSleep                  bool
+	resumeListen, listenRequested        bool
+	resumeAttempts                       int
+	inputPopup, inputToast               uintptr
+	inputEditor                          uintptr
+	pickerSession                        *session
 	help                                 *monitorHelp
 	controls                             []uintptr
 	layout                               [][4]int
@@ -383,6 +393,7 @@ func (w *window) next() error {
 			return err
 		}
 		w.reconnectAfterSleep = false
+		w.listenRequested = c.Receiver
 		return nil
 	}
 	w.render()
@@ -401,17 +412,23 @@ func (w *window) ready() error {
 		}
 		w.unhook = unhook
 	}
-	w.notify("Disconnected. Enter an Authenticator code to connect.")
+	w.notify("Disconnected. Click Connect, or enter a fresh Authenticator code.")
 	if w.config.Receiver {
 		w.notify("Disconnected. Start listening on the trusted LAN.")
 		if err := w.engine.start(w.config, ""); err != nil {
 			w.notify("Blocked. " + err.Error())
+		} else {
+			w.listenRequested = true
 		}
 	}
 	w.render()
 	return nil
 }
 func (w *window) emergency() {
+	w.resumeListen, w.listenRequested = false, false
+	w.reconnectAfterSleep = false
+	invoke(user32, "KillTimer", w.hwnd, resumeTimer)
+	w.closeInputWindows()
 	if w.pairJob != nil {
 		w.clearPairing()
 		w.state = "pair"
@@ -584,10 +601,29 @@ func dispatch(h, msg, a, b uintptr) uintptr {
 			var anchor rect
 			invoke(user32, "GetWindowRect", b, uintptr(unsafe.Pointer(&anchor)))
 			w.popupMenu(anchor.left, anchor.bottom, false)
+		case idAutostart:
+			w.toggleAutostart()
+		case idReconnect:
+			w.toggleReconnect()
+		case idConfigureInput:
+			w.configureThirdInput()
 		case idMonitorHelp:
 			if err := w.openMonitorHelp(); err != nil {
 				w.alert(err.Error(), 0x30)
 			}
+		}
+		return 0
+	case wmInputPicker:
+		w.openInputPicker(a)
+		return 0
+	case wmInputToast:
+		if interactive.Load() && desktopReady() && current.Load() != nil {
+			w.showInputToast(a)
+		}
+		return 0
+	case 0x113: // WM_TIMER
+		if a == resumeTimer {
+			w.resumeListening()
 		}
 		return 0
 	case wmStatus:
@@ -610,23 +646,18 @@ func dispatch(h, msg, a, b uintptr) uintptr {
 		switch a {
 		case 1, 3, 8:
 			interactive.Store(desktopReady())
+			w.scheduleListening()
 		default:
-			interactive.Store(false)
-			w.emergency()
+			w.pauseForWindows(false)
 		}
 		return 0
 	case 0x218:
 		switch a {
 		case 4: // PBT_APMSUSPEND
-			interactive.Store(false)
-			w.reconnectAfterSleep = w.state == "ready"
-			w.emergency()
+			w.pauseForWindows(true)
 		case 7, 18: // PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC
 			interactive.Store(desktopReady())
-			if a == 7 && w.reconnectAfterSleep && w.widget && w.config.Receiver &&
-				invoke(user32, "IsWindowVisible", h) != 0 {
-				w.showSurface(false, false)
-			}
+			w.scheduleListening()
 		}
 		return 1
 	case 0x11:
@@ -875,7 +906,14 @@ func launch() error {
 		w.state = "blocked"
 	}
 	w.render()
-	invoke(user32, "ShowWindow", w.hwnd, 5)
+	if len(os.Args) == 2 && os.Args[1] == "--autostart" && w.config.Receiver && w.state == "ready" && w.trayReady {
+		if !w.engine.running() {
+			w.resumeListen = true
+			w.scheduleListening()
+		}
+	} else {
+		invoke(user32, "ShowWindow", w.hwnd, 5)
+	}
 	var message msg
 	for {
 		n := int32(invoke(user32, "GetMessageW", uintptr(unsafe.Pointer(&message)), 0, 0, 0))
@@ -884,6 +922,23 @@ func launch() error {
 		}
 		if n == 0 {
 			return nil
+		}
+		panelHandled := false
+		for _, panel := range []uintptr{w.inputPopup, w.inputEditor} {
+			if panel != 0 && (message.Hwnd == panel || invoke(user32, "IsChild", panel, message.Hwnd) != 0) {
+				if message.Message == 0x100 && message.WParam == 27 {
+					invoke(user32, "DestroyWindow", panel)
+					panelHandled = true
+					break
+				}
+				if invoke(user32, "IsDialogMessageW", panel, uintptr(unsafe.Pointer(&message))) != 0 {
+					panelHandled = true
+					break
+				}
+			}
+		}
+		if panelHandled {
+			continue
 		}
 		if help := w.help; help != nil && (message.Hwnd == help.hwnd || invoke(user32, "IsChild", help.hwnd, message.Hwnd) != 0) {
 			if message.Message == 0x100 && message.WParam == 27 {

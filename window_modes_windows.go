@@ -49,12 +49,14 @@ func displayState(message string) dashboardState {
 		return dashboardState{"Remote control active", "remote"}
 	case strings.HasPrefix(message, "Authenticated. Receiver active"):
 		return dashboardState{"Connected · Receiver active", "connected"}
+	case strings.HasPrefix(message, "Authenticated. Third input selected"):
+		return dashboardState{"Connected · Input 3 selected", "connected"}
 	case strings.HasPrefix(message, "Authenticated. Controller active"):
 		return dashboardState{"Connected · Controller active", "connected"}
 	case strings.HasPrefix(message, "Authenticated"):
 		return dashboardState{"Connected", "connected"}
 	case strings.HasPrefix(message, "Awaiting"):
-		return dashboardState{"Awaiting code", "waiting"}
+		return dashboardState{"Waiting for connection", "waiting"}
 	case strings.HasPrefix(message, "Blocked"):
 		return dashboardState{"Blocked", "blocked"}
 	case message == "Disconnected after sleep.":
@@ -191,12 +193,14 @@ func (w *window) updateDashboard() {
 		switch view.label {
 		case "Disconnected after sleep":
 			if w.config.Receiver {
-				detail = "1. On this Receiver, select Start listening."
+				detail = "Unlock Windows. MicroKVM will resume listening."
 			} else {
-				detail = "1. On the Receiver, select Start listening if needed."
+				detail = "Wake and unlock the Receiver, then click Connect."
 			}
 		case "Connected · Controller active":
 			detail = "Keyboard and mouse are on this computer."
+		case "Connected · Input 3 selected":
+			detail = "Keyboard and mouse stay on the Controller."
 		case "Connected · Receiver active":
 			detail = "Keyboard and mouse are on the Receiver."
 		case "Connected":
@@ -210,27 +214,30 @@ func (w *window) updateDashboard() {
 		setText(w.status, detail)
 	}
 	if w.guide != 0 {
-		step, title, tip := 5, "Connect", "Enter your six-digit code, then select Connect."
+		step, title, tip := 5, "Connect", "Click Connect. Enter a fresh code if requested."
 		if w.config.Receiver {
-			tip = "On the Controller, enter the code and select Connect."
+			tip = "On the Controller, select Connect."
 		} else if w.setupConnect {
 			tip = "Use the code from step 4 on the Receiver."
 		}
 		w.hero = "locked"
 		if w.reconnectAfterSleep {
 			title = "Reconnect"
-			tip = "2. Enter a new Authenticator code, then select Connect."
+			tip = "2. Click Connect. Enter a code if requested."
 			if w.config.Receiver {
-				tip = "2. Enter a new code on the Controller."
+				tip = "Listening resumes when you unlock Windows."
 			}
 		} else if view.label == "Disconnected" && w.config.Receiver {
-			tip = "Select Start listening, then enter the code on the Controller."
+			tip = "Select Start listening, then Connect on the Controller."
 		}
 		if connected {
 			w.setupConnect = false
-			step, title, tip = 6, "Switch computers", "On the Controller, press F12 to switch to the Receiver."
+			step, title, tip = 6, "Switch computers", "F12 switches. Hold F12 to choose an input."
+			if w.config.Receiver {
+				tip = "On the Controller, press F12 to switch."
+			}
 			if view.kind == "remote" || view.label == "Connected · Receiver active" {
-				tip = "Press F12 on the Controller to take back control."
+				tip = "Press F12 on the Controller to return."
 			}
 			w.hero = "checkmark"
 		}
@@ -468,6 +475,12 @@ func (w *window) popupMenu(x, y int32, fromTray bool) {
 			add("Minimize to tray", idHideTray, flags, "minus")
 		}
 		add("Disconnect", idDisconnect, 0, "stop")
+		if w.config.Receiver {
+			add("Start Receiver at Windows sign-in", idAutostart, w.autostartMenuFlags(), "")
+			add("Allow Connect without a new code for 12 hours", idReconnect, w.reconnectMenuFlags(), "")
+		} else {
+			add("Configure third monitor input…", idConfigureInput, 0, "")
+		}
 		add("", 0, 0x800, "")
 		add("Revoke device…", idRevoke, 0, "locked")
 		add("Reset pairing…", idReset, 0, "")
